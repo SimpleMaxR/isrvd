@@ -6,6 +6,8 @@ import { usePortal } from '@/stores'
 
 import api from '@/service/api'
 
+import { clearUpstreamTargetCache } from '@/helper/upstream-targets'
+
 import BasicAuthEditModal from '@/views/caddy/widget/basic-auth-edit-modal.vue'
 import CertDetailModal from '@/views/caddy/widget/cert-detail-modal.vue'
 import RouteEditModal from '@/views/caddy/widget/route-edit-modal.vue'
@@ -17,6 +19,11 @@ vi.mock('@/service/api', () => ({
         caddyBasicAuthUserCreate: vi.fn(),
         caddyBasicAuthSnapshot: vi.fn(),
         caddyRouteSnapshot: vi.fn(),
+        dockerContainerList: vi.fn(),
+        dockerNetworkList: vi.fn(),
+        swarmServiceList: vi.fn(),
+        nodeContainerList: vi.fn(),
+        nodeNetworkList: vi.fn(),
     },
 }))
 
@@ -57,6 +64,46 @@ describe('views/caddy/widget', () => {
             expect(wrapper.emitted('success')).toHaveLength(1)
         } finally {
             wrapper.unmount()
+        }
+    })
+
+    it('fills reverse_proxy upstream from a shared-overlay remote container in RouteEditModal', async () => {
+        clearUpstreamTargetCache()
+        const pinia = createPinia()
+        const portal = usePortal(pinia)
+        vi.spyOn(portal, 'hasPerm').mockReturnValue(true)
+        portal.nodes = [
+            { id: 'node-b-12345', name: '节点 B', status: 'active', hostname: 'host-b', os: 'linux', arch: 'amd64', createdAt: '', online: true, latency: 5, negotiated: true },
+        ]
+        vi.spyOn(api, 'caddyRouteSnapshot').mockResolvedValue({ success: true, payload: { revision: 'r1', routes: [] } })
+        vi.spyOn(api, 'dockerContainerList').mockResolvedValue({ success: true, payload: [] })
+        vi.spyOn(api, 'dockerNetworkList').mockResolvedValue({
+            success: true,
+            payload: [{ id: 'ov-shared', name: 'sdnet', driver: 'overlay', subnet: '10.0.1.0/24', scope: 'swarm' }],
+        })
+        vi.spyOn(api, 'swarmServiceList').mockResolvedValue({ success: true, payload: [] })
+        vi.spyOn(api, 'nodeContainerList').mockResolvedValue({
+            success: true,
+            payload: [{ id: 'r1', name: 'caddy-target', image: 'app:1', state: 'running', status: 'Up', ports: ['9000:8081/tcp'], networks: ['sdnet'], created: 1 }],
+        })
+        vi.spyOn(api, 'nodeNetworkList').mockResolvedValue({
+            success: true,
+            payload: [{ id: 'ov-shared', name: 'sdnet', driver: 'overlay', subnet: '10.0.1.0/24', scope: 'swarm' }],
+        })
+
+        const wrapper = mount(RouteEditModal, {
+            global: { plugins: [pinia], mocks: { $t: (key: string) => key }, stubs: { Teleport: true, CodeEditor: true } },
+        })
+        try {
+            wrapper.vm.show(null)
+            await flushPromises()
+            await wrapper.get('input[role="combobox"]').trigger('focus')
+            await wrapper.get('button.select-item-primary').trigger('click')
+            const upstreamTextarea = wrapper.get<HTMLTextAreaElement>('textarea[placeholder="请输入上游地址"]')
+            expect(upstreamTextarea.element.value).toBe('caddy-target:8081')
+        } finally {
+            wrapper.unmount()
+            vi.restoreAllMocks()
         }
     })
 })

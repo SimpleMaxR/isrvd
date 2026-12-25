@@ -2221,6 +2221,20 @@ const messages: Record<string, string> = {
     '状态未查询': 'Status not checked',
     '复制地址': 'Copy address',
     '未授予此出口的抓取权限': 'Scrape permission for this endpoint has not been granted',
+    '请输入 Host（IP、容器名或服务名）': 'Enter host (IP, container, or service name)',
+    'Swarm': 'Swarm',
+    '其他节点': 'Other nodes',
+    '同名冲突': 'Name conflict',
+    '不可直连的远程容器 ({0})': 'Unreachable remote containers ({0})',
+    '未与当前节点共享 overlay 网络': 'No shared overlay network',
+    '未加入共享网络': 'Not on shared network',
+    '无可用上游目标': 'No available upstream targets',
+    '无匹配上游目标': 'No matching upstream targets',
+    '个可选目标': 'available targets',
+    '正在加载其他节点...': 'Loading other nodes...',
+    '选择上游目标与端口': 'Select upstream target and port',
+    '可选择本机容器、Swarm 服务、跨节点共享网络容器或端口转发，选择后自动填充下方第一个上游，也可手动输入': 'Select a local container, Swarm service, shared-network remote container, or port forward to fill the first upstream below, or enter manually',
+    '选择容器端口或输入 host:port': 'Select container port or enter host:port',
 }
 
 const language: LanguageModule = {

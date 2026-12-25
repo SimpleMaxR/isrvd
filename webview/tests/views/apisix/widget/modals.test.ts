@@ -11,8 +11,10 @@ import CodeEditor from '@/component/code-editor.vue'
 import ConsumerEditModal from '@/views/apisix/widget/consumer-edit-modal.vue'
 import PluginConfigPanel from '@/views/apisix/widget/plugin-config-panel.vue'
 import RouteEditModal from '@/views/apisix/widget/route-edit-modal.vue'
+import UpstreamEditModal from '@/views/apisix/widget/upstream-edit-modal.vue'
 import UpstreamHostFields from '@/views/apisix/widget/upstream-host-fields.vue'
 import WhitelistEditModal from '@/views/apisix/widget/whitelist-edit-modal.vue'
+import { clearUpstreamTargetCache } from '@/helper/upstream-targets'
 import { expectVueComponents } from '../../../support/component'
 
 vi.mock('@/service/api', () => ({
@@ -25,6 +27,10 @@ vi.mock('@/service/api', () => ({
         apisixWhitelistCreate: vi.fn(),
         apisixUpstreamList: vi.fn(),
         dockerContainerList: vi.fn(),
+        dockerNetworkList: vi.fn(),
+        swarmServiceList: vi.fn(),
+        nodeContainerList: vi.fn(),
+        nodeNetworkList: vi.fn(),
     },
 }))
 
@@ -313,6 +319,63 @@ describe('views/apisix/widget', () => {
             expect(update).toHaveBeenCalledExactlyOnceWith(id, payload)
         } finally {
             wrapper.unmount()
+            vi.restoreAllMocks()
+        }
+    })
+
+    it('fills host and port from a shared-overlay remote container in RouteEditModal and UpstreamEditModal', async () => {
+        clearUpstreamTargetCache()
+        const pinia = createPinia()
+        const portal = usePortal(pinia)
+        vi.spyOn(portal, 'hasPerm').mockReturnValue(true)
+        portal.nodes = [
+            { id: 'node-b-12345', name: '节点 B', status: 'active', hostname: 'host-b', os: 'linux', arch: 'amd64', createdAt: '', online: true, latency: 5, negotiated: true },
+        ]
+        vi.spyOn(api, 'apisixPluginConfigList').mockResolvedValue({ success: true, payload: [] })
+        vi.spyOn(api, 'apisixUpstreamList').mockResolvedValue({ success: true, payload: [] })
+        vi.spyOn(api, 'apisixPluginList').mockResolvedValue({ success: true, payload: {} })
+        vi.spyOn(api, 'dockerContainerList').mockResolvedValue({ success: true, payload: [] })
+        vi.spyOn(api, 'dockerNetworkList').mockResolvedValue({
+            success: true,
+            payload: [{ id: 'ov-shared', name: 'sdnet', driver: 'overlay', subnet: '10.0.1.0/24', scope: 'swarm' }],
+        })
+        vi.spyOn(api, 'swarmServiceList').mockResolvedValue({ success: true, payload: [] })
+        vi.spyOn(api, 'nodeContainerList').mockResolvedValue({
+            success: true,
+            payload: [{ id: 'r1', name: 'compose-api', image: 'api:1', state: 'running', status: 'Up', ports: ['8080:3000/tcp'], networks: ['sdnet'], created: 1 }],
+        })
+        vi.spyOn(api, 'nodeNetworkList').mockResolvedValue({
+            success: true,
+            payload: [{ id: 'ov-shared', name: 'sdnet', driver: 'overlay', subnet: '10.0.1.0/24', scope: 'swarm' }],
+        })
+
+        const routeWrapper = mount(RouteEditModal, {
+            global: { plugins: [pinia], mocks: { $t: (key: string) => key }, stubs: { Teleport: true, CodeEditor: true } },
+        })
+        try {
+            await routeWrapper.vm.show(null, [])
+            await flushPromises()
+            await routeWrapper.get('input[role="combobox"]').trigger('focus')
+            await routeWrapper.get('button.select-item-primary').trigger('click')
+            expect(routeWrapper.get<HTMLInputElement>('input[role="combobox"]').element.value).toBe('compose-api')
+            expect(routeWrapper.get<HTMLSelectElement>('select.input').element.value).toBe('3000')
+        } finally {
+            routeWrapper.unmount()
+        }
+
+        const upstreamWrapper = mount(UpstreamEditModal, {
+            global: { plugins: [pinia], mocks: { $t: (key: string) => key }, stubs: { Teleport: true } },
+        })
+        try {
+            await upstreamWrapper.vm.show(null)
+            await flushPromises()
+            await upstreamWrapper.get('input[role="combobox"]').trigger('focus')
+            await upstreamWrapper.get('button.select-item-primary').trigger('click')
+            expect(upstreamWrapper.get<HTMLInputElement>('input[role="combobox"]').element.value).toBe('compose-api')
+            const portSelect = upstreamWrapper.findAll<HTMLSelectElement>('select.input').find(s => s.element.value === '3000')
+            expect(portSelect).toBeDefined()
+        } finally {
+            upstreamWrapper.unmount()
             vi.restoreAllMocks()
         }
     })
